@@ -11,3 +11,9 @@ DB Proyecto/
 Contexto - Proyecto Integrador - M2.txt
 consignas_proyecto_integrador.txt
 
+
+# dbt telemetry id
+.user.yml
+
+.pytest_cache/
+.ruff_cache/

@@ -1,12 +1,13 @@
+# Local development only. The defaults match docker-compose.yml.
 pi_m2_dbt:
   target: dev
   outputs:
     dev:
       type: postgres
-      host: localhost
-      user: pi_m2_user
-      password: pi_m2_pass
-      port: 5432
-      dbname: pi_m2_db
+      host: "{{ env_var('DB_HOST', 'localhost') }}"
+      port: "{{ env_var('DB_PORT', '5432') | int }}"
+      user: "{{ env_var('DB_USER', 'pi_m2_user') }}"
+      password: "{{ env_var('DB_PASSWORD', 'pi_m2_pass') }}"
+      dbname: "{{ env_var('DB_NAME', 'pi_m2_db') }}"
       schema: dbt_dev
-      threads: 1
+      threads: 4

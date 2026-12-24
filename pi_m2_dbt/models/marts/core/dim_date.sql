@@ -26,8 +26,8 @@ select
     extract(month from date_day)::int as month,
     extract(day from date_day)::int as day,
     extract(dow from date_day)::int as day_of_week,
-    to_char(date_day, 'Day') as day_name,
-    to_char(date_day, 'Month') as month_name,
+    to_char(date_day, 'FMDay') as day_name,
+    to_char(date_day, 'FMMonth') as month_name,
     extract(quarter from date_day)::int as quarter,
     case when extract(dow from date_day) in (0, 6) then true else false end as is_weekend
 from date_spine

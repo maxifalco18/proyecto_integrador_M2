@@ -3,7 +3,6 @@ version: 2
 sources:
   - name: raw
     description: "Datos crudos cargados desde archivos CSV"
-    database: pi_m2_db
     schema: public
     tables:
       - name: usuarios

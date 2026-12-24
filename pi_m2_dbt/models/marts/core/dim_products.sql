@@ -1,5 +1,14 @@
-with products_snapshot as (
-    select * from {{ ref('products_snapshot') }}
+-- One row per version of a product (SCD Type 2 on price and category).
+-- Name, description and stock always show the current value (Type 1).
+with versions as (
+    select
+        *,
+        row_number() over (partition by product_id order by dbt_valid_from) as version_number
+    from {{ ref('products_snapshot') }}
+),
+
+current_products as (
+    select * from {{ ref('stg_products') }}
 ),
 
 categories as (
@@ -7,16 +16,15 @@ categories as (
 )
 
 select
-    products_snapshot.product_id,
-    products_snapshot.product_name,
-    products_snapshot.product_description,
-    products_snapshot.current_price,
-    products_snapshot.stock,
+    versions.dbt_scd_id as product_sk,
+    versions.product_id,
+    coalesce(current_products.product_name, versions.product_name) as product_name,
+    coalesce(current_products.product_description, versions.product_description) as product_description,
+    current_products.stock,
+    versions.current_price as list_price,
     categories.category_name,
     categories.category_description,
-    products_snapshot.dbt_valid_from,
-    products_snapshot.dbt_valid_to,
-    products_snapshot.dbt_scd_id,
-    products_snapshot.dbt_updated_at
-from products_snapshot
-left join categories on products_snapshot.category_id = categories.category_id
+    {{ scd2_validity('versions') }}
+from versions
+left join current_products on versions.product_id = current_products.product_id
+left join categories on versions.category_id = categories.category_id
