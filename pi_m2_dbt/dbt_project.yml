@@ -18,5 +18,6 @@ clean-targets:         # directories to be removed by 'dbt clean'
 
 models:
   pi_m2_dbt:
-    # Configuración global para modelos
-    materialized: view
+    +materialized: view
+    marts:
+      +materialized: table

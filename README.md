@@ -1,85 +1,73 @@
-# Proyecto Integrador M2 - Data Engineering 🚀
+# E-commerce Data Warehouse — PostgreSQL and dbt
 
-Este repositorio contiene la solución completa al Proyecto Integrador del Módulo 2 de la carrera de Data Engineering en Henry.
+[![CI](https://github.com/maxifalco18/proyecto_integrador_M2/actions/workflows/ci.yml/badge.svg)](https://github.com/maxifalco18/proyecto_integrador_M2/actions/workflows/ci.yml)
+![dbt](https://img.shields.io/badge/dbt-Postgres-FF694B?logo=dbt&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 
-El objetivo fue construir un **Data Warehouse** para una plataforma de E-commerce, partiendo de archivos CSV crudos, pasando por un proceso de ingesta, limpieza y transformación, hasta llegar a un modelo dimensional (Estrella) listo para ser consumido por herramientas de BI.
+Star schema for an online store, built with dbt on PostgreSQL. It answers questions about sales, payments, customers and stock, and keeps the history of prices and customers, so past sales are always reported with the data that was valid at the time.
 
-## 🛠️ Tecnologías Utilizadas
-- **Python**: Para la ingesta de datos y scripts de control.
-- **PostgreSQL**: Como motor de base de datos (Data Warehouse).
-- **dbt (data build tool)**: Para la transformación de datos, testing y documentación.
-- **SQL**: Para consultas de negocio y definiciones DDL.
+> Portfolio project (Henry Data Engineering Bootcamp, Module 2). The course data is not included: a script generates a small synthetic data set with the same structure.
 
-## 📂 Estructura del Proyecto
-- `DB Proyecto/`: Archivos fuente (CSVs) y scripts SQL originales.
-- `pi_m2_dbt/`: Directorio principal del proyecto dbt.
-  - `models/staging`: Capa de limpieza y estandarización (Vistas).
-  - `models/intermediate`: Lógica de negocio y pre-joins.
-  - `models/marts`: Tablas de Hechos y Dimensiones finales.
-  - `snapshots`: **SCD Tipo 2** para historizar cambios en Usuarios y Productos.
-- `queries/`: Respuestas SQL a las preguntas de negocio planteadas.
-- `docs/`: Documentación de diseño (Bus Matrix, Diagrama ER).
-- `scripts/`: Scripts auxiliares (Carga inicial, EDA).
+## Architecture
 
-## ⚙️ Configuración y Ejecución
+```mermaid
+flowchart LR
+    CSV["CSV files"] -->|Python, one transaction| RAW[("Raw tables")]
+    RAW --> STG["Staging<br/>names and types"]
+    STG --> INT["Intermediate<br/>order and payment logic"]
+    STG --> SNAP[("Snapshots<br/>SCD Type 2")]
+    SNAP --> DIM["Dimensions"]
+    STG --> DIM
+    INT --> FACT["fact_orders"]
+    DIM --> FACT
+    FACT --> Q["Business questions"]
+    DIM --> Q
+```
 
-### 1. Prerrequisitos
-Tener instalado Python 3.x, PostgreSQL y Git.
+The tables and the rules for each attribute are in [`docs/data_model.md`](docs/data_model.md).
 
-### 2. Configuración del Entorno
-1. Clonar el repositorio.
-2. Crear y activar un entorno virtual:
-   ```bash
-   python -m venv venv
-   # Windows
-   .\venv\Scripts\activate
-   # Mac/Linux
-   source venv/bin/activate
-   ```
-3. Instalar dependencias:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Configurar variables de entorno:
-   Crear un archivo `.env` en la raíz (basado en el ejemplo) con las credenciales de la base de datos para que funcionen los scripts de carga.
+## Design decisions
 
-### 3. Carga de Datos (Ingesta)
-Si la base de datos está vacía, ejecutar el script de carga inicial:
+- **Sales join the right version.** When a price changes, `dim_products` gets a second row for the same product. `fact_orders` points to the version that was valid on the order date, so a price change never counts a sale twice.
+- **Totals are checked against the source.** A dbt test compares the report with the raw order lines and fails if a join loses or repeats rows.
+- **Unknown stays unknown.** Orders without a recorded payment go to "Sin pago registrado" instead of a real payment method.
+- **All or nothing loads.** Raw data is replaced in one transaction. A missing file or an invalid row stops the load and leaves the previous data in place.
+- **No passwords in the warehouse.** The source has a password column, and the loader drops it.
+
+## Run it
+
+You need Docker and Python 3.11.
+
 ```bash
+docker compose up -d --wait
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python scripts/generate_sample_data.py
 python scripts/load_raw_data.py
-```
-*Esto leerá los CSVs de `DB Proyecto/csv` y poblará las tablas raw en Postgres.*
-
-### 4. Transformación con dbt
-Navegar a la carpeta del proyecto dbt:
-```bash
 cd pi_m2_dbt
+dbt build --profiles-dir .
 ```
 
-Ejecutar los siguientes comandos en orden:
+`dbt build` runs models, snapshots and tests in the right order. To see the history work, change a price and build again:
+
 ```bash
-# Instalar dependencias (si las hubiera)
-dbt deps
-
-# Crear los snapshots (Importante para SCD Tipo 2)
-dbt snapshot
-
-# Correr los modelos (Staging -> Intermediate -> Marts)
-dbt run
-
-# Ejecutar los tests de calidad de datos
-dbt test
+docker compose exec postgres psql -U pi_m2_user pi_m2_db -c "UPDATE productos SET precio = precio * 1.1 WHERE productoid = 1"
+dbt build --profiles-dir .
 ```
 
-### 5. Documentación
-Para ver el linaje de datos y la documentación generada:
+The answers to the business questions are in [`analyses/business_questions.sql`](pi_m2_dbt/analyses/business_questions.sql). Run `dbt compile --profiles-dir .` to get plain SQL in `target/compiled/`.
+
+## Tests
+
+CI starts a PostgreSQL, builds the warehouse, changes a price, an email and the stock, builds it again and checks that revenue stays the same. To run it on the local database, which **erases its content**:
+
 ```bash
-dbt docs generate
-dbt docs serve
+pip install -r requirements-dev.txt
+WAREHOUSE_TESTS=1 pytest -v
 ```
 
-## 📝 Notas de Diseño
-- **SCD Tipo 2**: Decidí implementar *Slowly Changing Dimensions* Tipo 2 para las dimensiones de `Usuarios` y `Productos`. Esto permite analizar cómo cambian los atributos (como precios o direcciones) a lo largo del tiempo sin perder la historia.
-- **Testing**: Se agregaron tests de unicidad (`unique`), no nulos (`not_null`) e integridad referencial (`relationships`) para asegurar la calidad de los datos en la capa final.
+## License
 
----
+[MIT](LICENSE)

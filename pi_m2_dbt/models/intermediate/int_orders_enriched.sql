@@ -16,7 +16,7 @@ primary_payment as (
         order_id,
         payment_method_id
     from payments
-    order by order_id, payment_amount desc
+    order by order_id, payment_amount desc nulls last, payment_method_id
 )
 
 select
@@ -28,7 +28,7 @@ select
     users.first_name,
     users.last_name,
     users.email,
-    coalesce(primary_payment.payment_method_id, 1) as payment_method_id -- Default a 1 (Efectivo/Otro) si no hay pago registrado
+    coalesce(primary_payment.payment_method_id, -1) as payment_method_id -- -1: sin pago registrado
 from orders
 left join users on orders.user_id = users.user_id
 left join primary_payment on orders.order_id = primary_payment.order_id

@@ -1,5 +1,5 @@
-pandas
-sqlalchemy
-psycopg2-binary
-dbt-postgres
-python-dotenv
+dbt-postgres>=1.8,<2
+pandas>=2.2,<3
+psycopg2-binary>=2.9,<3
+python-dotenv>=1.0,<2
+sqlalchemy>=2.0,<2.1

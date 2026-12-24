@@ -2,7 +2,6 @@
 
 {{
     config(
-      target_database='pi_m2_db',
       target_schema='snapshots',
       unique_key='user_id',
       strategy='check',

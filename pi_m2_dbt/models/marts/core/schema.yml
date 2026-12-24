@@ -2,62 +2,63 @@ version: 2
 
 models:
   - name: fact_orders
-    description: "Tabla de hechos de órdenes de compra"
+    description: "Order lines: one row per product in an order"
     columns:
       - name: order_item_id
-        tests:
-          - unique
-          - not_null
+        tests: [unique, not_null]
       - name: order_id
+        tests: [not_null]
+      - name: user_sk
+        description: "Version of the user that was valid when the order was placed"
         tests:
           - not_null
-      - name: user_id
+          - relationships: {to: ref('dim_users'), field: user_sk}
+      - name: product_sk
+        description: "Version of the product that was valid when the order was placed"
         tests:
           - not_null
-          - relationships:
-              to: ref('dim_users')
-              field: user_id
-      - name: product_id
-        tests:
-          - not_null
-          - relationships:
-              to: ref('dim_products')
-              field: product_id
-      - name: date_id
-        tests:
-          - not_null
-          - relationships:
-              to: ref('dim_date')
-              field: date_id
-
-  - name: dim_users
-    description: "Dimensión de usuarios con historia (SCD Tipo 2)"
-    columns:
-      - name: user_id
-        tests:
-          - unique
-          - not_null
-
-  - name: dim_products
-    description: "Dimensión de productos con historia (SCD Tipo 2)"
-    columns:
-      - name: product_id
-        tests:
-          - unique
-          - not_null
-
-  - name: dim_date
-    description: "Dimensión de tiempo"
-    columns:
-      - name: date_id
-        tests:
-          - unique
-          - not_null
-
-  - name: dim_payment_methods
-    description: "Dimensión de métodos de pago"
-    columns:
+          - relationships: {to: ref('dim_products'), field: product_sk}
       - name: payment_method_id
         tests:
-          - unique
           - not_null
+          - relationships: {to: ref('dim_payment_methods'), field: payment_method_id}
+      - name: date_id
+        tests:
+          - not_null
+          - relationships: {to: ref('dim_date'), field: date_id}
+
+  - name: dim_users
+    description: "Users with history (SCD Type 2 on name and email)"
+    columns:
+      - name: user_sk
+        tests: [unique, not_null]
+      - name: user_id
+        description: "Natural key. It repeats once per version, so join by user_sk"
+        tests:
+          - not_null
+          - unique:
+              config: {where: "is_current"}
+
+  - name: dim_products
+    description: "Products with history (SCD Type 2 on price and category)"
+    columns:
+      - name: product_sk
+        tests: [unique, not_null]
+      - name: product_id
+        description: "Natural key. It repeats once per version, so join by product_sk"
+        tests:
+          - not_null
+          - unique:
+              config: {where: "is_current"}
+
+  - name: dim_date
+    description: "One row per day between the first and the last order"
+    columns:
+      - name: date_id
+        tests: [unique, not_null]
+
+  - name: dim_payment_methods
+    description: "Payment methods. -1 stands for orders without a recorded payment"
+    columns:
+      - name: payment_method_id
+        tests: [unique, not_null]
